@@ -2,15 +2,13 @@ package com.simulador.banco.ui;
 
 import com.rabbitmq.client.*;
 import com.simulador.banco.RabbitMQConnection;
+import com.simulador.banco.VentanillaConsumidor;
 
 import javax.swing.*;
 import java.awt.*;
 
 public class VentanillaConsumidorUI {
-    private static final String QUEUE = "cola_general";
-    private static final String DIRECT_EXCHANGE = "direct_turnos";
-
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         JFrame frame = new JFrame("Ventanilla - Atención al Cliente");
         frame.setLayout(new BorderLayout());
 
@@ -27,7 +25,7 @@ public class VentanillaConsumidorUI {
         panel.add(scrollPane, BorderLayout.CENTER);
 
         JButton button = new JButton("Cerrar");
-        button.addActionListener(e -> frame.dispose());
+        button.addActionListener(e -> System.exit(0));
         panel.add(button, BorderLayout.SOUTH);
 
         frame.add(panel);
@@ -36,18 +34,13 @@ public class VentanillaConsumidorUI {
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
 
-        var connection = RabbitMQConnection.getConnection();
-        Channel channel = connection.createChannel();
-
-        channel.exchangeDeclare(DIRECT_EXCHANGE, "direct");
-        channel.queueDeclare(QUEUE, false, false, false, null);
-        channel.queueBind(QUEUE, DIRECT_EXCHANGE, "turno");
-
-        area.append("Esperando turnos en Ventanilla...\n");
-
-        channel.basicConsume(QUEUE, true, (consumerTag, delivery) -> {
-            String turno = new String(delivery.getBody());
-            SwingUtilities.invokeLater(() -> area.append("Atendiendo: " + turno + "\n"));
-        }, consumerTag -> {});
+        try {
+            Channel channel = RabbitMQConnection.getConnection().createChannel();
+            VentanillaConsumidor.atender(channel, VentanillaConsumidor.TIEMPO_ATENCION_MS,
+                    mensaje -> SwingUtilities.invokeLater(() -> area.append(mensaje + "\n")));
+            area.append("Esperando turnos en Ventanilla...\n");
+        } catch (Exception ex) {
+            area.append("No se pudo conectar con RabbitMQ: " + ex.getMessage() + "\n");
+        }
     }
 }

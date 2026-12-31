@@ -1,23 +1,25 @@
 package com.simulador.banco;
 
-import com.rabbitmq.client.*;
+import com.rabbitmq.client.Channel;
+
+import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 
 public class ReceptorAvisos {
-    private static final String FANOUT_EXCHANGE = "avisos_exchange";
 
     public static void main(String[] args) throws Exception {
-        var connection = RabbitMQConnection.getConnection();
-        Channel channel = connection.createChannel();
-
-        channel.exchangeDeclare(FANOUT_EXCHANGE, "fanout");
-        String queueName = channel.queueDeclare().getQueue();
-        channel.queueBind(queueName, FANOUT_EXCHANGE, "");
-
+        Channel channel = RabbitMQConnection.getConnection().createChannel();
+        escuchar(channel, aviso -> System.out.println("Aviso recibido: " + aviso));
         System.out.println("Escuchando avisos...");
+    }
 
-        channel.basicConsume(queueName, true, (consumerTag, delivery) -> {
-            String aviso = new String(delivery.getBody());
-            System.out.println("Aviso recibido: " + aviso);
-        }, consumerTag -> {});
+    /** Cada receptor crea una cola temporal propia, por eso todos reciben todos los avisos. */
+    public static void escuchar(Channel channel, Consumer<String> alRecibir) throws Exception {
+        RabbitMQInitializer.inicializar(channel);
+        String queueName = channel.queueDeclare().getQueue();
+        channel.queueBind(queueName, RabbitMQInitializer.EXCHANGE_AVISOS, "");
+
+        channel.basicConsume(queueName, true, (consumerTag, delivery) ->
+                alRecibir.accept(new String(delivery.getBody(), StandardCharsets.UTF_8)), consumerTag -> {});
     }
 }

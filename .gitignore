@@ -1,0 +1,8 @@
+# Compilación
+target/
+
+# Editores y sistema
+.idea/
+*.iml
+.vscode/
+.DS_Store

@@ -1,25 +1,38 @@
 package com.simulador.banco;
 
-import com.rabbitmq.client.*;
+import com.rabbitmq.client.Channel;
+
+import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 
 public class VentanillaConsumidor {
-    private static final String QUEUE = "cola_general";
-    private static final String DIRECT_EXCHANGE = "direct_turnos";
+    public static final long TIEMPO_ATENCION_MS = 3000;
 
     public static void main(String[] args) throws Exception {
-        var connection = RabbitMQConnection.getConnection();
-        Channel channel = connection.createChannel();
-
-        channel.exchangeDeclare(DIRECT_EXCHANGE, "direct");
-        channel.queueDeclare(QUEUE, false, false, false, null);
-        channel.queueBind(QUEUE, DIRECT_EXCHANGE, "turno");
-
+        Channel channel = RabbitMQConnection.getConnection().createChannel();
+        atender(channel, TIEMPO_ATENCION_MS, System.out::println);
         System.out.println("Esperando turnos en Ventanilla...");
+    }
 
-        DeliverCallback callback = (consumerTag, delivery) -> {
-            String turno = new String(delivery.getBody());
-            System.out.println("Atendiendo: " + turno);
-        };
-        channel.basicConsume(QUEUE, true, callback, consumerTag -> {});
+    /**
+     * Atiende un turno a la vez. El turno se confirma al terminar la atención:
+     * si la ventanilla se cierra antes, RabbitMQ lo entrega a otra.
+     */
+    public static void atender(Channel channel, long tiempoAtencionMs, Consumer<String> informar) throws Exception {
+        RabbitMQInitializer.inicializar(channel);
+        channel.basicQos(1);
+
+        channel.basicConsume(RabbitMQInitializer.COLA_TURNOS, false, (consumerTag, delivery) -> {
+            String turno = new String(delivery.getBody(), StandardCharsets.UTF_8);
+            informar.accept("Atendiendo: " + turno);
+            try {
+                Thread.sleep(tiempoAtencionMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            channel.basicAck(delivery.getEnvelope().getDeliveryTag(), false);
+            informar.accept("Finalizado: " + turno);
+        }, consumerTag -> {});
     }
 }

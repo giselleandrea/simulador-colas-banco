@@ -1,20 +1,27 @@
 package com.simulador.banco;
 
 import com.rabbitmq.client.Channel;
+import com.rabbitmq.client.MessageProperties;
+
+import java.nio.charset.StandardCharsets;
 
 public class ClienteProductor {
-    private static final String DIRECT_EXCHANGE = "direct_turnos";
 
     public static void main(String[] args) throws Exception {
-        var connection = RabbitMQConnection.getConnection();
-        Channel channel = connection.createChannel();
+        System.out.println("Turno enviado: " + solicitarTurno());
+    }
 
-        channel.exchangeDeclare(DIRECT_EXCHANGE, "direct");
-        String mensaje = "Turno: Cliente #" + System.currentTimeMillis();
-        channel.basicPublish(DIRECT_EXCHANGE, "turno", null, mensaje.getBytes());
+    /** Publica un turno para las ventanillas y lo anuncia en los paneles de avisos. */
+    public static String solicitarTurno() throws Exception {
+        try (var connection = RabbitMQConnection.getConnection();
+             Channel channel = connection.createChannel()) {
+            RabbitMQInitializer.inicializar(channel);
 
-        System.out.println("Turno enviado: " + mensaje);
-        channel.close();
-        connection.close();
+            String mensaje = "Turno: Cliente #" + System.currentTimeMillis();
+            channel.basicPublish(RabbitMQInitializer.EXCHANGE_TURNOS, RabbitMQInitializer.CLAVE_TURNO,
+                    MessageProperties.PERSISTENT_TEXT_PLAIN, mensaje.getBytes(StandardCharsets.UTF_8));
+            AvisoPublico.publicar(channel, mensaje);
+            return mensaje;
+        }
     }
 }

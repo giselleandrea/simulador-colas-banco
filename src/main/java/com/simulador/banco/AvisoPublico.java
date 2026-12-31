@@ -2,19 +2,22 @@ package com.simulador.banco;
 
 import com.rabbitmq.client.Channel;
 
+import java.nio.charset.StandardCharsets;
+
 public class AvisoPublico {
-    private static final String FANOUT_EXCHANGE = "avisos_exchange";
 
     public static void main(String[] args) throws Exception {
-        var connection = RabbitMQConnection.getConnection();
-        Channel channel = connection.createChannel();
+        try (var connection = RabbitMQConnection.getConnection();
+             Channel channel = connection.createChannel()) {
+            RabbitMQInitializer.inicializar(channel);
 
-        channel.exchangeDeclare(FANOUT_EXCHANGE, "fanout");
-        String mensaje = "¡Nuevo turno disponible!";
-        channel.basicPublish(FANOUT_EXCHANGE, "", null, mensaje.getBytes());
+            String mensaje = "¡Nuevo turno disponible!";
+            publicar(channel, mensaje);
+            System.out.println("Aviso enviado: " + mensaje);
+        }
+    }
 
-        System.out.println("Aviso enviado: " + mensaje);
-        channel.close();
-        connection.close();
+    public static void publicar(Channel channel, String mensaje) throws Exception {
+        channel.basicPublish(RabbitMQInitializer.EXCHANGE_AVISOS, "", null, mensaje.getBytes(StandardCharsets.UTF_8));
     }
 }
